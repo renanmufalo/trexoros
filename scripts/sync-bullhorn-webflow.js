@@ -1,5 +1,6 @@
-const BULLHORN_CLS = process.env.BULLHORN_CLS || '45';
-const BULLHORN_TOKEN = process.env.BULLHORN_TOKEN || 'E9O809';
+const clean = value => String(value || '').replace(/[\[\]]/g, '').trim();
+const BULLHORN_CLS = clean(process.env.BULLHORN_CLS || '45');
+const BULLHORN_TOKEN = clean(process.env.BULLHORN_TOKEN || 'E9O809');
 const WEBFLOW_TOKEN = process.env.WEBFLOW_API_TOKEN;
 const COLLECTION_ID = process.env.WEBFLOW_COLLECTION_ID || '6a9066c271b928216fccd562';
 
@@ -21,19 +22,22 @@ async function getJson(url, options = {}) {
   return text ? JSON.parse(text) : {};
 }
 async function getBullhornJobs() {
-  const fields = ['id','title','publishedCategory(id,name)','address(city,state,zip)','employmentType','dateLastPublished','publicDescription','isOpen','isPublic','isDeleted','publishedZip','salary','salaryUnit'].join(',');
+  const fields = ['id','title','publishedCategory(id,name)','address(city,state,zip)','employmentType','dateLastPublished','publicDescription','isOpen','isPublic','publishedZip','salary','salaryUnit'].join(',');
   const jobs = [];
   let start = 0;
   const count = 500;
+  let firstResponse = null;
   while (true) {
     const params = new URLSearchParams({ query: '(isOpen:1)', fields, count: String(count), sort: '-dateLastPublished', start: String(start) });
     const data = await getJson(`${bullhornBase}/search/JobOrder?${params}`);
+    if (!firstResponse) firstResponse = data;
     const batch = data.data || [];
     jobs.push(...batch);
     if (batch.length < count) break;
     start += count;
   }
-  return jobs.filter(job => job.isOpen && job.isPublic !== false && !job.isDeleted);
+  console.log(JSON.stringify({ bullhornEndpoint: `public-rest${BULLHORN_CLS}.bullhornstaffing.com`, bullhornTotal: firstResponse?.total ?? null, bullhornReturned: jobs.length, firstJobId: jobs[0]?.id ?? null, firstJobTitle: jobs[0]?.title ?? null }, null, 2));
+  return jobs.filter(job => job.isOpen && job.isPublic !== false);
 }
 async function getWebflowItems() {
   const items = [];
