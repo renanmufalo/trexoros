@@ -74,8 +74,9 @@ async function createItems(items) {
   const created = [];
   for (let i = 0; i < items.length; i += 100) {
     const chunk = items.slice(i, i + 100);
-    const data = await getJson(`${webflowBase}/collections/${COLLECTION_ID}/items/bulk`, { method: 'POST', headers, body: JSON.stringify({ items: chunk.map(job => ({ isArchived: false, isDraft: false, fieldData: fieldData(job) })) }) });
+    const data = await getJson(`${webflowBase}/collections/${COLLECTION_ID}/items/bulk`, { method: 'POST', headers, body: JSON.stringify({ fieldData: chunk.map(fieldData), isArchived: false, isDraft: false }) });
     if (Array.isArray(data.items)) created.push(...data.items);
+    else if (data.id) created.push(data);
   }
   return created;
 }
@@ -84,16 +85,17 @@ async function updateItems(items) {
   const updated = [];
   for (let i = 0; i < items.length; i += 100) {
     const chunk = items.slice(i, i + 100);
-    const data = await getJson(`${webflowBase}/collections/${COLLECTION_ID}/items`, { method: 'PATCH', headers, body: JSON.stringify({ items: chunk.map(({ id, job }) => ({ id, isArchived: false, isDraft: false, fieldData: fieldData(job) })) }) });
-    if (Array.isArray(data.items)) updated.push(...data.items);
+    for (const { id, job } of chunk) {
+      const data = await getJson(`${webflowBase}/collections/${COLLECTION_ID}/items/${id}`, { method: 'PATCH', headers, body: JSON.stringify({ isArchived: false, isDraft: false, fieldData: fieldData(job) }) });
+      updated.push(data);
+    }
   }
   return updated;
 }
 async function archiveItems(items) {
   if (!items.length) return;
-  for (let i = 0; i < items.length; i += 100) {
-    const chunk = items.slice(i, i + 100);
-    await getJson(`${webflowBase}/collections/${COLLECTION_ID}/items`, { method: 'PATCH', headers, body: JSON.stringify({ items: chunk.map(item => ({ id: item.id, isArchived: true, isDraft: false })) }) });
+  for (const item of items) {
+    await getJson(`${webflowBase}/collections/${COLLECTION_ID}/items/${item.id}`, { method: 'PATCH', headers, body: JSON.stringify({ isArchived: true, isDraft: false, fieldData: item.fieldData }) });
   }
 }
 async function publish(ids) {
