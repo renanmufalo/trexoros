@@ -74,11 +74,18 @@ async function createItems(items) {
   const created = [];
   for (let i = 0; i < items.length; i += 100) {
     const chunk = items.slice(i, i + 100);
-    const data = await getJson(`${webflowBase}/collections/${COLLECTION_ID}/items`, {
+    // Webflow's /items/bulk endpoint accepts fieldData at the top level.
+    // fieldData may be an array to create multiple items in one request.
+    const data = await getJson(`${webflowBase}/collections/${COLLECTION_ID}/items/bulk`, {
       method: 'POST', headers,
-      body: JSON.stringify({ items: chunk.map(job => ({ isArchived: false, isDraft: false, fieldData: fieldData(job) })) })
+      body: JSON.stringify({
+        isArchived: false,
+        isDraft: false,
+        fieldData: chunk.map(fieldData)
+      })
     });
     if (Array.isArray(data.items)) created.push(...data.items);
+    else if (data.id) created.push(data);
   }
   return created;
 }
