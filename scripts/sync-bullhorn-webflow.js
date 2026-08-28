@@ -70,51 +70,44 @@ function fieldData(job) {
   return fields;
 }
 async function createItems(items) {
-  if (!items.length) return [];
   const created = [];
-  for (let i = 0; i < items.length; i += 100) {
-    const chunk = items.slice(i, i + 100);
-    // Webflow's /items/bulk endpoint accepts fieldData at the top level.
-    // fieldData may be an array to create multiple items in one request.
-    const data = await getJson(`${webflowBase}/collections/${COLLECTION_ID}/items/bulk`, {
+  for (const job of items) {
+    const data = await getJson(`${webflowBase}/collections/${COLLECTION_ID}/items?skipInvalidFiles=true`, {
       method: 'POST', headers,
-      body: JSON.stringify({
-        isArchived: false,
-        isDraft: false,
-        fieldData: chunk.map(fieldData)
-      })
+      body: JSON.stringify({ isArchived: false, isDraft: false, fieldData: fieldData(job) })
     });
-    if (Array.isArray(data.items)) created.push(...data.items);
-    else if (data.id) created.push(data);
+    if (data?.id) created.push(data);
   }
   return created;
 }
 async function updateItems(items) {
-  if (!items.length) return [];
   const updated = [];
-  for (let i = 0; i < items.length; i += 100) {
-    const chunk = items.slice(i, i + 100);
-    const data = await getJson(`${webflowBase}/collections/${COLLECTION_ID}/items`, { method: 'PATCH', headers, body: JSON.stringify({ items: chunk.map(({ id, job }) => ({ id, isArchived: false, isDraft: false, fieldData: fieldData(job) })) }) });
-    if (Array.isArray(data.items)) updated.push(...data.items);
+  for (const { id, job } of items) {
+    const data = await getJson(`${webflowBase}/collections/${COLLECTION_ID}/items/${id}`, {
+      method: 'PATCH', headers,
+      body: JSON.stringify({ isArchived: false, isDraft: false, fieldData: fieldData(job) })
+    });
+    if (data?.id) updated.push(data);
   }
   return updated;
 }
 async function archiveItems(items) {
-  if (!items.length) return;
-  for (let i = 0; i < items.length; i += 100) {
-    const chunk = items.slice(i, i + 100);
-    await getJson(`${webflowBase}/collections/${COLLECTION_ID}/items`, { method: 'PATCH', headers, body: JSON.stringify({ items: chunk.map(item => ({ id: item.id, isArchived: true, isDraft: false })) }) });
+  for (const item of items) {
+    await getJson(`${webflowBase}/collections/${COLLECTION_ID}/items/${item.id}`, {
+      method: 'PATCH', headers,
+      body: JSON.stringify({ isArchived: true })
+    });
   }
 }
 async function publish(ids) {
   if (!ids.length) return;
-  for (let i = 0; i < ids.length; i += 100) {
-    const chunk = ids.slice(i, i + 100);
-    await getJson(`${webflowBase}/collections/${COLLECTION_ID}/items/publish`, { method: 'POST', headers, body: JSON.stringify({ itemIds: chunk }) });
-  }
+  await getJson(`${webflowBase}/collections/${COLLECTION_ID}/items/publish`, {
+    method: 'POST', headers, body: JSON.stringify({ itemIds: ids })
+  });
 }
 async function main() {
   const [jobs, existing] = await Promise.all([getBullhornJobs(), getWebflowItems()]);
+  console.log(`Bullhorn filtered jobs: ${jobs.length}`);
   const byBullhornId = new Map(existing.map(item => [String(item.fieldData?.['bullhorn-id']), item]));
   const activeIds = new Set(jobs.map(job => String(job.id)));
   const toCreate = jobs.filter(job => !byBullhornId.has(String(job.id)));
