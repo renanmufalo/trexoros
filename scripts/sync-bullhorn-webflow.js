@@ -3,6 +3,7 @@ const BULLHORN_CLS = clean(process.env.BULLHORN_CLS || '45');
 const BULLHORN_TOKEN = clean(process.env.BULLHORN_TOKEN || 'E9O809');
 const WEBFLOW_TOKEN = process.env.WEBFLOW_API_TOKEN;
 const COLLECTION_ID = process.env.WEBFLOW_COLLECTION_ID || '6a9066c271b928216fccd562';
+const SITE_ID = process.env.WEBFLOW_SITE_ID || '6a318b4b0285533232045923';
 
 if (!WEBFLOW_TOKEN) throw new Error('Missing WEBFLOW_API_TOKEN');
 
@@ -100,10 +101,10 @@ async function archiveItems(items) {
     });
   }
 }
-async function publish(ids) {
-  if (!ids.length) return;
-  await getJson(`${webflowBase}/collections/${COLLECTION_ID}/items/publish`, {
-    method: 'POST', headers, body: JSON.stringify({ itemIds: ids })
+async function publishSite() {
+  return getJson(`${webflowBase}/sites/${SITE_ID}/publish`, {
+    method: 'POST', headers,
+    body: JSON.stringify({ publishToWebflowSubdomain: true })
   });
 }
 async function main() {
@@ -116,8 +117,12 @@ async function main() {
   const created = await createItems(toCreate);
   const updated = await updateItems(toUpdate);
   await archiveItems(toArchive);
-  const idsToPublish = [...created, ...updated].map(item => item.id).filter(Boolean);
-  await publish(idsToPublish);
-  console.log(JSON.stringify({ bullhornJobs: jobs.length, created: toCreate.length, updated: toUpdate.length, archived: toArchive.length, published: idsToPublish.length }, null, 2));
+  const shouldPublish = created.length > 0 || updated.length > 0 || toArchive.length > 0;
+  let published = false;
+  if (shouldPublish) {
+    await publishSite();
+    published = true;
+  }
+  console.log(JSON.stringify({ bullhornJobs: jobs.length, created: toCreate.length, updated: toUpdate.length, archived: toArchive.length, published }, null, 2));
 }
 main().catch(error => { console.error(error); process.exit(1); });
