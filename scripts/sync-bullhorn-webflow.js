@@ -72,11 +72,12 @@ function fieldData(job) {
 async function createItems(items) {
   const created = [];
   for (const job of items) {
-    const data = await getJson(`${webflowBase}/collections/${COLLECTION_ID}/items?skipInvalidFiles=true`, {
+    const data = await getJson(`${webflowBase}/collections/${COLLECTION_ID}/items`, {
       method: 'POST', headers,
       body: JSON.stringify({ isArchived: false, isDraft: false, fieldData: fieldData(job) })
     });
-    if (data?.id) created.push(data);
+    if (data.id) created.push(data);
+    else if (Array.isArray(data.items)) created.push(...data.items);
   }
   return created;
 }
@@ -87,7 +88,7 @@ async function updateItems(items) {
       method: 'PATCH', headers,
       body: JSON.stringify({ isArchived: false, isDraft: false, fieldData: fieldData(job) })
     });
-    if (data?.id) updated.push(data);
+    updated.push(data);
   }
   return updated;
 }
@@ -95,7 +96,7 @@ async function archiveItems(items) {
   for (const item of items) {
     await getJson(`${webflowBase}/collections/${COLLECTION_ID}/items/${item.id}`, {
       method: 'PATCH', headers,
-      body: JSON.stringify({ isArchived: true })
+      body: JSON.stringify({ isArchived: true, isDraft: false })
     });
   }
 }
@@ -107,7 +108,6 @@ async function publish(ids) {
 }
 async function main() {
   const [jobs, existing] = await Promise.all([getBullhornJobs(), getWebflowItems()]);
-  console.log(`Bullhorn filtered jobs: ${jobs.length}`);
   const byBullhornId = new Map(existing.map(item => [String(item.fieldData?.['bullhorn-id']), item]));
   const activeIds = new Set(jobs.map(job => String(job.id)));
   const toCreate = jobs.filter(job => !byBullhornId.has(String(job.id)));
